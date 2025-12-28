@@ -10,6 +10,9 @@ app.use(express.json());
 const backupRoutes = require("./routes/backup");
 app.use("/api/backup", backupRoutes);
 
+const assistantRouter = require("./routes/assistant");
+app.use("/api", assistantRouter);
+
 // Routes
 app.use("/api/categories", require("./routes/categories"));
 app.use("/api/products", require("./routes/products"));
