@@ -6,11 +6,36 @@ const bcrypt = require("bcryptjs");
 const Workspace = require("./models/Workspace");
 
 const app = express();
-app.use(cors());
+
+const allowedOrigins = [
+  "http://localhost:3000",
+  "https://elmotaqen-shop-itnfwlv3v-ahmeds-projects-3400937e.vercel.app",
+];
+
+const corsOptions = {
+  origin(origin, callback) {
+    if (!origin) return callback(null, true);
+
+    const isAllowed =
+      allowedOrigins.includes(origin) ||
+      /^https:\/\/elmotaqen-shop.*\.vercel\.app$/.test(origin);
+
+    if (isAllowed) return callback(null, true);
+    return callback(new Error("Not allowed by CORS"));
+  },
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization", "x-workspace-token"],
+};
+
+app.use(cors(corsOptions));
+app.options(/.*/, cors(corsOptions));
 app.use(express.json());
 
 const workspaceRoutes = require("./routes/workspaces");
 app.use("/api/workspaces", workspaceRoutes);
+
+const adminOverviewRoutes = require("./routes/adminOverview");
+app.use("/api/admin", adminOverviewRoutes);
 
 const backupRoutes = require("./routes/backup");
 app.use("/api/backup", backupRoutes);
@@ -62,8 +87,15 @@ async function ensureDefaultWorkspaces() {
 }
 
 const PORT = process.env.PORT || 5000;
+const mongoUri = process.env.MONGO_URI || process.env.MONGODB_URI;
+
+if (!mongoUri) {
+  console.error("DB Error: Missing MONGO_URI or MONGODB_URI");
+  process.exit(1);
+}
+
 mongoose
-  .connect(process.env.MONGO_URI)
+  .connect(mongoUri)
   .then(async () => {
     console.log("✅ MongoDB Connected");
     try {
@@ -71,8 +103,9 @@ mongoose
     } catch (err) {
       console.error("Workspace seed error:", err);
     }
-    app.listen(PORT, () =>
-      console.log(`🚀 Server running on http://localhost:${PORT}`)
-    );
+    app.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`));
   })
-  .catch((err) => console.error("DB Error:", err));
+  .catch((err) => {
+    console.error("DB Error:", err);
+    process.exit(1);
+  });
