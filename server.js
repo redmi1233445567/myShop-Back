@@ -14,15 +14,17 @@ const allowedOrigins = [
 
 const corsOptions = {
   origin(origin, callback) {
-    if (!origin) return callback(null, true);
-
     const isAllowed =
+      !origin ||
       allowedOrigins.includes(origin) ||
-      /^https:\/\/elmotaqen-shop.*\.vercel\.app$/.test(origin);
+      /^https:\/\/elmotaqen-shop(-[a-z0-9-]+-ahmeds-projects-3400937e)?\.vercel\.app$/.test(
+        origin
+      );
 
-    if (isAllowed) return callback(null, true);
-    return callback(new Error("Not allowed by CORS"));
+    if (!isAllowed) console.warn("CORS blocked:", origin);
+    callback(null, isAllowed);
   },
+  credentials: true, // لازم لو الفرونت بيبعت cookies
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization", "x-workspace-token"],
 };
