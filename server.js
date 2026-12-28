@@ -34,8 +34,6 @@ app.use(express.json());
 const workspaceRoutes = require("./routes/workspaces");
 app.use("/api/workspaces", workspaceRoutes);
 
-const adminOverviewRoutes = require("./routes/adminOverview");
-app.use("/api/admin", adminOverviewRoutes);
 
 const backupRoutes = require("./routes/backup");
 app.use("/api/backup", backupRoutes);
