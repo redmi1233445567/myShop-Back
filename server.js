@@ -10,7 +10,6 @@ const app = express();
 const allowedOrigins = [
   "http://localhost:3000",
   "https://elmotaqen-shop-itnfwlv3v-ahmeds-projects-3400937e.vercel.app",
-  "https://elmotaqen-shop-git-main-ahmeds-projects-3400937e.vercel.app",
 ];
 
 const corsOptions = {
@@ -18,9 +17,7 @@ const corsOptions = {
     const isAllowed =
       !origin ||
       allowedOrigins.includes(origin) ||
-      /^https:\/\/elmotaqen-shop(-[a-z0-9-]+-ahmeds-projects-3400937e)?\.vercel\.app$/.test(
-        origin
-      );
+      /^https:\/\/elmotaqen-shop(-[a-z0-9-]+-ahmeds-projects-3400937e)?\.vercel\.app$/.test(origin);
 
     if (!isAllowed) console.warn("CORS blocked:", origin);
     callback(null, isAllowed);
