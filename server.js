@@ -10,6 +10,7 @@ const app = express();
 const allowedOrigins = [
   "http://localhost:3000",
   "https://elmotaqen-shop-itnfwlv3v-ahmeds-projects-3400937e.vercel.app",
+  "https://elmotaqen-shop-git-main-ahmeds-projects-3400937e.vercel.app",
 ];
 
 const corsOptions = {
