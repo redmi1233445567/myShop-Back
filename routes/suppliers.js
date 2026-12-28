@@ -2,11 +2,16 @@ const express = require("express");
 const router = express.Router();
 const Supplier = require("../models/Supplier");
 const Purchase = require("../models/Purchase");
+const { requireWorkspace } = require("../middleware/workspaceAuth");
+
+router.use(requireWorkspace);
 
 // GET /api/suppliers
 router.get("/", async (req, res) => {
   try {
-    const suppliers = await Supplier.find().sort({ createdAt: -1 });
+    const suppliers = await Supplier.find({
+      workspaceId: req.workspace.id,
+    }).sort({ createdAt: -1 });
     res.json(suppliers);
   } catch (err) {
     res.status(500).json({ message: err.message || "خطأ في جلب الموردين" });
@@ -26,6 +31,7 @@ router.post("/", async (req, res) => {
     }
 
     const supplier = await Supplier.create({
+      workspaceId: req.workspace.id,
       name,
       phone,
       specialty,
@@ -53,10 +59,11 @@ router.put("/:id", async (req, res) => {
     if (req.body.address !== undefined)
       update.address = String(req.body.address).trim();
 
-    const supplier = await Supplier.findByIdAndUpdate(req.params.id, update, {
-      new: true,
-      runValidators: true,
-    });
+    const supplier = await Supplier.findOneAndUpdate(
+      { _id: req.params.id, workspaceId: req.workspace.id },
+      update,
+      { new: true, runValidators: true }
+    );
 
     if (!supplier) {
       return res.status(404).json({ message: "المورد غير موجود" });
@@ -71,12 +78,16 @@ router.put("/:id", async (req, res) => {
 // DELETE /api/suppliers/:id
 router.delete("/:id", async (req, res) => {
   try {
-    const supplier = await Supplier.findById(req.params.id);
+    const workspaceId = req.workspace.id;
+    const supplier = await Supplier.findOne({
+      _id: req.params.id,
+      workspaceId,
+    });
     if (!supplier) {
       return res.status(404).json({ message: "المورد غير موجود" });
     }
 
-    await Purchase.deleteMany({ supplierId: supplier._id });
+    await Purchase.deleteMany({ supplierId: supplier._id, workspaceId });
     await supplier.deleteOne();
 
     res.json({ message: "تم حذف المورد وفواتيره" });

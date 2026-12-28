@@ -2,6 +2,9 @@ const express = require("express");
 const router = express.Router();
 const Sale = require("../models/Sale");
 const Product = require("../models/Product");
+const { requireWorkspace } = require("../middleware/workspaceAuth");
+
+router.use(requireWorkspace);
 
 const ALLOWED_METHODS = [
   "كاش",
@@ -16,7 +19,7 @@ router.get("/", async (req, res) => {
   try {
     const period = String(req.query.period || "all");
     const value = String(req.query.value || "");
-    const filter = {};
+    const filter = { workspaceId: req.workspace.id };
 
     if (period === "day" && value) {
       const start = new Date(`${value}T00:00:00.000Z`);
@@ -62,6 +65,7 @@ router.get("/", async (req, res) => {
 // POST /api/sales
 router.post("/", async (req, res) => {
   try {
+    const workspaceId = req.workspace.id;
     const rawItems = Array.isArray(req.body.items) ? req.body.items : [];
     if (rawItems.length === 0) {
       return res
@@ -69,7 +73,6 @@ router.post("/", async (req, res) => {
         .json({ message: "يجب إضافة منتج واحد على الأقل للفاتورة" });
     }
 
-    // 1. تجميع الكميات لو نفس المنتج اتكرر أكتر من مرة في نفس الفاتورة
     const qtyByProduct = new Map();
     for (const raw of rawItems) {
       const pid = String(raw.productId || "");
@@ -78,10 +81,9 @@ router.post("/", async (req, res) => {
       qtyByProduct.set(pid, (qtyByProduct.get(pid) || 0) + qty);
     }
 
-    // 2. التحقق من وجود المنتجات وتوفر المخزون لكل منتج
     const productsMap = new Map();
     for (const [pid, neededQty] of qtyByProduct.entries()) {
-      const product = await Product.findById(pid);
+      const product = await Product.findOne({ _id: pid, workspaceId });
       if (!product) {
         return res.status(404).json({ message: `المنتج غير موجود: ${pid}` });
       }
@@ -93,7 +95,6 @@ router.post("/", async (req, res) => {
       productsMap.set(pid, product);
     }
 
-    // 3. بناء عناصر الفاتورة وحساب الإجمالي والربح
     const items = [];
     let subtotal = 0;
     let totalCost = 0;
@@ -138,6 +139,7 @@ router.post("/", async (req, res) => {
       : "كاش";
 
     const sale = await Sale.create({
+      workspaceId,
       invoiceNumber:
         String(req.body.invoiceNumber || "").trim() ||
         `INV-${Date.now().toString().slice(-6)}`,
@@ -153,11 +155,11 @@ router.post("/", async (req, res) => {
       saleDate: req.body.saleDate ? new Date(req.body.saleDate) : new Date(),
     });
 
-    // 4. خصم الكميات من المخزن
     for (const [pid, qty] of qtyByProduct.entries()) {
-      await Product.findByIdAndUpdate(pid, {
-        $inc: { stock: -qty },
-      });
+      await Product.findOneAndUpdate(
+        { _id: pid, workspaceId },
+        { $inc: { stock: -qty } }
+      );
     }
 
     res.status(201).json(sale);
@@ -171,15 +173,17 @@ router.post("/", async (req, res) => {
 // DELETE /api/sales/:id (إرجاع البضاعة للمخزن عند حذف الفاتورة)
 router.delete("/:id", async (req, res) => {
   try {
-    const sale = await Sale.findById(req.params.id);
+    const workspaceId = req.workspace.id;
+    const sale = await Sale.findOne({ _id: req.params.id, workspaceId });
     if (!sale) {
       return res.status(404).json({ message: "الفاتورة غير موجودة" });
     }
 
     for (const it of sale.items || []) {
-      await Product.findByIdAndUpdate(it.productId, {
-        $inc: { stock: Math.abs(Number(it.quantity || 0)) },
-      });
+      await Product.findOneAndUpdate(
+        { _id: it.productId, workspaceId },
+        { $inc: { stock: Math.abs(Number(it.quantity || 0)) } }
+      );
     }
 
     await sale.deleteOne();

@@ -15,6 +15,12 @@ const productSchema = new mongoose.Schema(
     minStock: { type: Number, default: 5, min: 0 },
     sizes: [{ type: String }], // ['M', 'L', 'XL']
     colors: [{ type: String }],
+    workspaceId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Workspace",
+      required: true,
+      index: true,
+    },
   },
   { timestamps: true }
 );

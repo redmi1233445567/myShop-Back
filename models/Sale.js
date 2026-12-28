@@ -16,6 +16,12 @@ const saleItemSchema = new mongoose.Schema({
 
 const saleSchema = new mongoose.Schema(
   {
+    workspaceId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Workspace",
+      required: true,
+      index: true,
+    },
     invoiceNumber: { type: String, required: true },
     customerName: { type: String, default: "عميل نقدي", trim: true },
     customerPhone: { type: String, default: "", trim: true },
@@ -34,5 +40,8 @@ const saleSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+saleSchema.index({ workspaceId: 1, saleDate: -1 });
+saleSchema.index({ workspaceId: 1, invoiceNumber: 1 }, { unique: true });
 
 module.exports = mongoose.model("Sale", saleSchema);

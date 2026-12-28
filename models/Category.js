@@ -9,6 +9,12 @@ const categorySchema = new mongoose.Schema(
       default: null, // null يعني قسم رئيسي زي حريمي أو رجالي
     },
     description: { type: String, default: "" },
+    workspaceId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Workspace",
+      required: true,
+      index: true,
+    },
   },
   { timestamps: true }
 );

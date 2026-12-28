@@ -3,6 +3,9 @@ const router = express.Router();
 const Purchase = require("../models/Purchase");
 const Product = require("../models/Product");
 const Supplier = require("../models/Supplier");
+const { requireWorkspace } = require("../middleware/workspaceAuth");
+
+router.use(requireWorkspace);
 
 const ALLOWED_METHODS = ["كاش", "تحويل بنكي", "فودافون كاش", "شيك"];
 
@@ -12,8 +15,8 @@ function calcStatus(remainingAmount, paidAmount) {
   return "آجل";
 }
 
-async function recalculateSupplierTotals(supplierId) {
-  const supplierPurchases = await Purchase.find({ supplierId });
+async function recalculateSupplierTotals(supplierId, workspaceId) {
+  const supplierPurchases = await Purchase.find({ supplierId, workspaceId });
   const totalPurchased = supplierPurchases.reduce(
     (sum, p) => sum + Number(p.totalAmount || 0),
     0
@@ -27,17 +30,16 @@ async function recalculateSupplierTotals(supplierId) {
     0
   );
 
-  await Supplier.findByIdAndUpdate(supplierId, {
-    totalPurchased,
-    totalPaid,
-    totalRemaining,
-  });
+  await Supplier.findOneAndUpdate(
+    { _id: supplierId, workspaceId },
+    { totalPurchased, totalPaid, totalRemaining }
+  );
 }
 
 // GET /api/purchases
 router.get("/", async (req, res) => {
   try {
-    const filter = {};
+    const filter = { workspaceId: req.workspace.id };
     if (req.query.supplierId) filter.supplierId = req.query.supplierId;
     if (req.query.status) filter.status = req.query.status;
 
@@ -54,13 +56,14 @@ router.get("/", async (req, res) => {
 // POST /api/purchases
 router.post("/", async (req, res) => {
   try {
+    const workspaceId = req.workspace.id;
     const { supplierId, invoiceNumber, purchaseDate, payments } = req.body;
 
     if (!supplierId) {
       return res.status(400).json({ message: "المورد مطلوب" });
     }
 
-    const supplier = await Supplier.findById(supplierId);
+    const supplier = await Supplier.findOne({ _id: supplierId, workspaceId });
     if (!supplier) {
       return res.status(404).json({ message: "المورد غير موجود" });
     }
@@ -72,7 +75,10 @@ router.post("/", async (req, res) => {
 
     const items = [];
     for (const raw of rawItems) {
-      const product = await Product.findById(raw.productId);
+      const product = await Product.findOne({
+        _id: raw.productId,
+        workspaceId,
+      });
       if (!product) {
         return res
           .status(404)
@@ -122,6 +128,7 @@ router.post("/", async (req, res) => {
     const status = calcStatus(remainingAmount, paidAmount);
 
     const purchase = await Purchase.create({
+      workspaceId,
       supplierId: supplier._id,
       invoiceNumber:
         String(invoiceNumber || "").trim() ||
@@ -135,15 +142,17 @@ router.post("/", async (req, res) => {
       purchaseDate: purchaseDate ? new Date(purchaseDate) : new Date(),
     });
 
-    // Update inventory stock & latest costPrice
     for (const it of items) {
-      await Product.findByIdAndUpdate(it.productId, {
-        $inc: { stock: it.quantity },
-        $set: { costPrice: it.costPrice },
-      });
+      await Product.findOneAndUpdate(
+        { _id: it.productId, workspaceId },
+        {
+          $inc: { stock: it.quantity },
+          $set: { costPrice: it.costPrice },
+        }
+      );
     }
 
-    await recalculateSupplierTotals(supplier._id);
+    await recalculateSupplierTotals(supplier._id, workspaceId);
 
     const populated = await Purchase.findById(purchase._id).populate(
       "supplierId",
@@ -161,7 +170,11 @@ router.post("/", async (req, res) => {
 // POST /api/purchases/:id/payments (تسجيل دفعة جزئية)
 router.post("/:id/payments", async (req, res) => {
   try {
-    const purchase = await Purchase.findById(req.params.id);
+    const workspaceId = req.workspace.id;
+    const purchase = await Purchase.findOne({
+      _id: req.params.id,
+      workspaceId,
+    });
     if (!purchase) {
       return res.status(404).json({ message: "الفاتورة غير موجودة" });
     }
@@ -195,7 +208,7 @@ router.post("/:id/payments", async (req, res) => {
     purchase.status = calcStatus(purchase.remainingAmount, purchase.paidAmount);
 
     await purchase.save();
-    await recalculateSupplierTotals(purchase.supplierId);
+    await recalculateSupplierTotals(purchase.supplierId, workspaceId);
 
     const populated = await Purchase.findById(purchase._id).populate(
       "supplierId",
@@ -211,7 +224,11 @@ router.post("/:id/payments", async (req, res) => {
 // DELETE /api/purchases/:id
 router.delete("/:id", async (req, res) => {
   try {
-    const purchase = await Purchase.findById(req.params.id);
+    const workspaceId = req.workspace.id;
+    const purchase = await Purchase.findOne({
+      _id: req.params.id,
+      workspaceId,
+    });
     if (!purchase) {
       return res.status(404).json({ message: "الفاتورة غير موجودة" });
     }
@@ -219,13 +236,14 @@ router.delete("/:id", async (req, res) => {
     const supplierId = purchase.supplierId;
 
     for (const it of purchase.items || []) {
-      await Product.findByIdAndUpdate(it.productId, {
-        $inc: { stock: -Math.abs(Number(it.quantity || 0)) },
-      });
+      await Product.findOneAndUpdate(
+        { _id: it.productId, workspaceId },
+        { $inc: { stock: -Math.abs(Number(it.quantity || 0)) } }
+      );
     }
 
     await purchase.deleteOne();
-    await recalculateSupplierTotals(supplierId);
+    await recalculateSupplierTotals(supplierId, workspaceId);
 
     res.json({ message: "تم حذف الفاتورة وتحديث المخزن وحساب المورد" });
   } catch (err) {

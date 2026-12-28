@@ -1,11 +1,14 @@
 const express = require("express");
 const router = express.Router();
 const Product = require("../models/Product");
+const { requireWorkspace } = require("../middleware/workspaceAuth");
+
+router.use(requireWorkspace);
 
 router.get("/", async (req, res) => {
   try {
     const { categoryId, search } = req.query;
-    const filter = {};
+    const filter = { workspaceId: req.workspace.id };
     if (categoryId) filter.categoryId = categoryId;
     if (search) filter.name = { $regex: search, $options: "i" };
 
@@ -20,7 +23,11 @@ router.get("/", async (req, res) => {
 
 router.post("/", async (req, res) => {
   try {
-    const product = await Product.create(req.body);
+    const { workspaceId, _id, ...body } = req.body || {};
+    const product = await Product.create({
+      ...body,
+      workspaceId: req.workspace.id,
+    });
     res.status(201).json(product);
   } catch (err) {
     res.status(400).json({ message: err.message });
@@ -29,9 +36,15 @@ router.post("/", async (req, res) => {
 
 router.put("/:id", async (req, res) => {
   try {
-    const updated = await Product.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-    });
+    const { workspaceId, _id, ...update } = req.body || {};
+    const updated = await Product.findOneAndUpdate(
+      { _id: req.params.id, workspaceId: req.workspace.id },
+      update,
+      { new: true, runValidators: true }
+    );
+    if (!updated) {
+      return res.status(404).json({ message: "المنتج غير موجود" });
+    }
     res.json(updated);
   } catch (err) {
     res.status(400).json({ message: err.message });
@@ -40,7 +53,13 @@ router.put("/:id", async (req, res) => {
 
 router.delete("/:id", async (req, res) => {
   try {
-    await Product.findByIdAndDelete(req.params.id);
+    const deleted = await Product.findOneAndDelete({
+      _id: req.params.id,
+      workspaceId: req.workspace.id,
+    });
+    if (!deleted) {
+      return res.status(404).json({ message: "المنتج غير موجود" });
+    }
     res.json({ message: "تم حذف المنتج" });
   } catch (err) {
     res.status(500).json({ message: err.message });

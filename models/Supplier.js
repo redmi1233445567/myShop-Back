@@ -9,6 +9,12 @@ const supplierSchema = new mongoose.Schema(
     totalPurchased: { type: Number, default: 0 },
     totalPaid: { type: Number, default: 0 },
     totalRemaining: { type: Number, default: 0 },
+    workspaceId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Workspace",
+      required: true,
+      index: true,
+    },
   },
   { timestamps: true }
 );

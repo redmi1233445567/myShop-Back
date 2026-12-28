@@ -24,6 +24,12 @@ const purchaseItemSchema = new mongoose.Schema({
 
 const purchaseSchema = new mongoose.Schema(
   {
+    workspaceId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Workspace",
+      required: true,
+      index: true,
+    },
     supplierId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Supplier",
@@ -40,5 +46,8 @@ const purchaseSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+purchaseSchema.index({ workspaceId: 1, purchaseDate: -1 });
+purchaseSchema.index({ workspaceId: 1, invoiceNumber: 1 }, { unique: true });
 
 module.exports = mongoose.model("Purchase", purchaseSchema);
